@@ -977,3 +977,253 @@ function wf_settings_add_admin_menu() {
     add_options_page('WaterSnap Settings', 'WaterSnap Settings', 'manage_options', 'wf-settings', 'wf_settings_render_admin_page');
 }
 add_action('admin_menu', 'wf_settings_add_admin_menu');
+
+/**
+ * Apply watermark to uploaded images
+ *
+ * @param array $metadata Image metadata
+ * @param int $attachment_id Attachment ID
+ * @return array Modified metadata
+ */
+function watersnap_apply_watermark($metadata, $attachment_id) {
+    // Check if watermarking is enabled
+    if (!wf_settings_val('enable-watermark')) {
+        return $metadata;
+    }
+    
+    // Get watermark settings
+    $watermark_id = wf_settings_val('watermark');
+    if (!$watermark_id) {
+        return $metadata;
+    }
+    
+    // Get the original image file path
+    $original_file = get_attached_file($attachment_id);
+    if (!$original_file || !file_exists($original_file)) {
+        return $metadata;
+    }
+    
+    // Check if this is an image
+    $image_type = wp_check_filetype($original_file);
+    if (strpos($image_type['type'], 'image/') !== 0) {
+        return $metadata;
+    }
+    
+    // Apply watermark to the original image
+    $watermarked = watersnap_process_image($original_file, $watermark_id);
+    
+    // Apply watermark to all generated sizes
+    if (isset($metadata['sizes']) && is_array($metadata['sizes'])) {
+        $upload_dir = wp_upload_dir();
+        $base_dir = dirname($original_file);
+        
+        foreach ($metadata['sizes'] as $size_name => $size_data) {
+            $size_file = $base_dir . '/' . $size_data['file'];
+            if (file_exists($size_file)) {
+                watersnap_process_image($size_file, $watermark_id);
+            }
+        }
+    }
+    
+    return $metadata;
+}
+add_filter('wp_generate_attachment_metadata', 'watersnap_apply_watermark', 10, 2);
+
+/**
+ * Process a single image file and apply watermark
+ *
+ * @param string $image_path Path to the image file
+ * @param int $watermark_id Watermark attachment ID
+ * @return bool Success status
+ */
+function watersnap_process_image($image_path, $watermark_id) {
+    // Get watermark file path
+    $watermark_path = get_attached_file($watermark_id);
+    if (!$watermark_path || !file_exists($watermark_path)) {
+        return false;
+    }
+    
+    // Check if GD library is available
+    if (!extension_loaded('gd')) {
+        return false;
+    }
+    
+    // Get image info
+    $image_info = getimagesize($image_path);
+    $watermark_info = getimagesize($watermark_path);
+    
+    if (!$image_info || !$watermark_info) {
+        return false;
+    }
+    
+    // Create image resources
+    $image = watersnap_create_image_resource($image_path, $image_info[2]);
+    $watermark = watersnap_create_image_resource($watermark_path, $watermark_info[2]);
+    
+    if (!$image || !$watermark) {
+        return false;
+    }
+    
+    // Get settings
+    $position = wf_settings_val('position') ?: 'bottom-right';
+    $size = wf_settings_val('size') ?: 20;
+    $opacity = wf_settings_val('opacity') ?: 80;
+    $offset = wf_settings_val('offset') ?: 10;
+    
+    // Calculate watermark dimensions
+    $image_width = imagesx($image);
+    $image_height = imagesy($image);
+    $watermark_width = imagesx($watermark);
+    $watermark_height = imagesy($watermark);
+    
+    // Calculate new watermark size based on percentage
+    $new_watermark_width = (int)($image_width * ($size / 100));
+    $new_watermark_height = (int)($watermark_height * ($new_watermark_width / $watermark_width));
+    
+    // Create resized watermark
+    $resized_watermark = imagecreatetruecolor($new_watermark_width, $new_watermark_height);
+    
+    // Preserve transparency for PNG watermarks
+    imagealphablending($resized_watermark, false);
+    imagesavealpha($resized_watermark, true);
+    $transparent = imagecolorallocatealpha($resized_watermark, 255, 255, 255, 127);
+    imagefill($resized_watermark, 0, 0, $transparent);
+    
+    // Resize watermark
+    imagecopyresampled(
+        $resized_watermark, $watermark,
+        0, 0, 0, 0,
+        $new_watermark_width, $new_watermark_height,
+        $watermark_width, $watermark_height
+    );
+    
+    // Calculate position coordinates
+    $position_coords = watersnap_calculate_position(
+        $image_width, $image_height,
+        $new_watermark_width, $new_watermark_height,
+        $position, $offset
+    );
+    
+    // Apply watermark with opacity
+    imagealphablending($image, true);
+    imagecopymerge(
+        $image, $resized_watermark,
+        $position_coords['x'], $position_coords['y'],
+        0, 0,
+        $new_watermark_width, $new_watermark_height,
+        $opacity
+    );
+    
+    // Save the watermarked image
+    $result = watersnap_save_image($image, $image_path, $image_info[2]);
+    
+    // Clean up memory
+    imagedestroy($image);
+    imagedestroy($watermark);
+    imagedestroy($resized_watermark);
+    
+    return $result;
+}
+
+/**
+ * Create image resource from file
+ *
+ * @param string $path Image file path
+ * @param int $type Image type constant
+ * @return resource|false Image resource or false on failure
+ */
+function watersnap_create_image_resource($path, $type) {
+    switch ($type) {
+        case IMAGETYPE_JPEG:
+            return imagecreatefromjpeg($path);
+        case IMAGETYPE_PNG:
+            return imagecreatefrompng($path);
+        case IMAGETYPE_GIF:
+            return imagecreatefromgif($path);
+        case IMAGETYPE_WEBP:
+            if (function_exists('imagecreatefromwebp')) {
+                return imagecreatefromwebp($path);
+            }
+            break;
+    }
+    return false;
+}
+
+/**
+ * Save image resource to file
+ *
+ * @param resource $image Image resource
+ * @param string $path File path to save
+ * @param int $type Image type constant
+ * @return bool Success status
+ */
+function watersnap_save_image($image, $path, $type) {
+    switch ($type) {
+        case IMAGETYPE_JPEG:
+            return imagejpeg($image, $path, 90);
+        case IMAGETYPE_PNG:
+            imagesavealpha($image, true);
+            return imagepng($image, $path);
+        case IMAGETYPE_GIF:
+            return imagegif($image, $path);
+        case IMAGETYPE_WEBP:
+            if (function_exists('imagewebp')) {
+                return imagewebp($image, $path, 90);
+            }
+            break;
+    }
+    return false;
+}
+
+/**
+ * Calculate watermark position coordinates
+ *
+ * @param int $image_width Image width
+ * @param int $image_height Image height
+ * @param int $watermark_width Watermark width
+ * @param int $watermark_height Watermark height
+ * @param string $position Position setting
+ * @param int $offset Offset in pixels
+ * @return array Coordinates array with x and y
+ */
+function watersnap_calculate_position($image_width, $image_height, $watermark_width, $watermark_height, $position, $offset) {
+    $x = 0;
+    $y = 0;
+    
+    switch ($position) {
+        case 'top-left':
+            $x = $offset;
+            $y = $offset;
+            break;
+        case 'top-right':
+            $x = $image_width - $watermark_width - $offset;
+            $y = $offset;
+            break;
+        case 'bottom-left':
+            $x = $offset;
+            $y = $image_height - $watermark_height - $offset;
+            break;
+        case 'bottom-right':
+            $x = $image_width - $watermark_width - $offset;
+            $y = $image_height - $watermark_height - $offset;
+            break;
+        case 'center':
+            $x = ($image_width - $watermark_width) / 2;
+            $y = ($image_height - $watermark_height) / 2;
+            break;
+        case 'center-top':
+            $x = ($image_width - $watermark_width) / 2;
+            $y = $offset;
+            break;
+        case 'center-bottom':
+            $x = ($image_width - $watermark_width) / 2;
+            $y = $image_height - $watermark_height - $offset;
+            break;
+    }
+    
+    // Ensure coordinates are within image bounds
+    $x = max(0, min($x, $image_width - $watermark_width));
+    $y = max(0, min($y, $image_height - $watermark_height));
+    
+    return ['x' => (int)$x, 'y' => (int)$y];
+}
