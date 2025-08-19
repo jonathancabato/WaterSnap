@@ -221,7 +221,7 @@
         
         // Add bulk watermark button if items are selected
         if (selectedCount > 0) {
-            const $bulkBtn = $('<button type="button" class="button bulk-watermark-btn">Bulk Watermark</button>');
+            const $bulkBtn = $('<button type="button" class="button media-button button-large bulk-watermark-btn">Apply Watermark</button>');
             
             // Insert before the delete button if it exists, otherwise append
             const $deleteBtn = $toolbar.find('.delete-selected-button');
