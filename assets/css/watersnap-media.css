@@ -200,3 +200,68 @@
 .notice.watersnap-notice.notice-error {
     border-left-color: #d63638;
 }
+
+/* Bulk watermark button for grid view */
+.bulk-watermark-btn {
+    background: #2271b1;
+    color: white;
+    border: 1px solid #2271b1;
+    border-radius: 3px;
+    padding: 8px 12px;
+    margin-right: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.bulk-watermark-btn:hover {
+    background: #135e96;
+    border-color: #135e96;
+    color: white;
+}
+
+.bulk-watermark-btn:active,
+.bulk-watermark-btn:focus {
+    background: #135e96;
+    border-color: #135e96;
+    color: white;
+    box-shadow: 0 0 0 1px #135e96;
+}
+
+.bulk-watermark-btn:disabled {
+    background: #8c8f94;
+    border-color: #8c8f94;
+    color: white;
+    cursor: not-allowed;
+}
+
+/* Ensure proper spacing with other toolbar buttons */
+.media-selection .bulk-watermark-btn {
+    display: inline-block;
+    vertical-align: middle;
+}
+
+/* Media toolbar enhancements */
+.media-toolbar .media-selection {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.media-toolbar .media-selection .bulk-watermark-btn {
+    margin-right: 0;
+}
+
+/* Handle different WordPress versions and themes */
+.media-toolbar-secondary .media-selection .bulk-watermark-btn,
+.media-toolbar-primary .media-selection .bulk-watermark-btn {
+    flex-shrink: 0;
+}
+
+/* Mobile responsiveness for bulk button */
+@media screen and (max-width: 782px) {
+    .bulk-watermark-btn {
+        padding: 6px 10px;
+        font-size: 12px;
+    }
+}

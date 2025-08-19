@@ -25,6 +25,14 @@
             debug('Force added bulk watermark action');
         }
         
+        // Force add bulk watermark button for grid view
+        const $mediaToolbar = $('.media-toolbar-secondary .media-selection, .media-toolbar .media-selection');
+        if ($mediaToolbar.length > 0 && $mediaToolbar.find('.bulk-watermark-btn').length === 0) {
+            const $bulkBtn = $('<button type="button" class="button bulk-watermark-btn">Bulk Watermark</button>');
+            $mediaToolbar.prepend($bulkBtn);
+            debug('Force added bulk watermark button to grid view');
+        }
+        
         // Force add grid buttons
         $('.attachment').each(function(index) {
             if ($(this).find('.watermark-btn').length === 0) {
@@ -46,7 +54,7 @@
             }
         });
         
-        debug('Force injection complete. Buttons found:', $('.watermark-btn').length);
+        debug('Force injection complete. Buttons found:', $('.watermark-btn').length, 'Bulk buttons:', $('.bulk-watermark-btn').length);
     }
     
     // Initialize when DOM is ready
@@ -95,11 +103,17 @@
             // Add individual watermark buttons
             addIndividualWatermarkButtons();
             
+            // Add bulk watermark button for grid view
+            addBulkWatermarkButton();
+            
             // Handle bulk action form submission
             handleBulkActionSubmission();
             
             // Handle individual watermark buttons
             handleIndividualWatermarkButtons();
+            
+            // Handle bulk watermark button
+            handleBulkWatermarkButton();
             
         // Debug information display for troubleshooting
         setTimeout(function() {
@@ -128,6 +142,7 @@
             debug('View switch detected, re-initializing buttons');
             setTimeout(function() {
                 addIndividualWatermarkButtons();
+                addBulkWatermarkButton();
             }, 500);
         });
         
@@ -136,6 +151,7 @@
             debug('Pagination change detected, re-initializing buttons');
             setTimeout(function() {
                 addIndividualWatermarkButtons();
+                addBulkWatermarkButton();
             }, 500);
         });
         
@@ -145,11 +161,197 @@
                 debug('AJAX complete detected, re-initializing buttons');
                 setTimeout(function() {
                     addIndividualWatermarkButtons();
+                    addBulkWatermarkButton();
                 }, 200);
             }
         });
     }
     
+    /**
+     * Add bulk watermark button for grid view (appears when items are selected)
+     */
+    function addBulkWatermarkButton() {
+        debug('Setting up bulk watermark button for grid view');
+        
+        // Check if we're in grid view and if buttons area exists
+        const $mediaToolbar = $('.media-toolbar-secondary, .media-toolbar');
+        if ($mediaToolbar.length === 0) {
+            debug('Media toolbar not found, skipping bulk button setup');
+            return;
+        }
+        
+        // Monitor selection changes to show/hide bulk watermark button
+        $(document).on('change', '.attachments .attachment input[type="checkbox"], input[name="media[]"]', function() {
+            updateBulkWatermarkButton();
+        });
+        
+        // Also monitor for programmatic selection changes
+        $(document).on('click', '.attachment', function() {
+            setTimeout(updateBulkWatermarkButton, 100);
+        });
+        
+        // Initial check
+        setTimeout(updateBulkWatermarkButton, 500);
+    }
+    
+    /**
+     * Update bulk watermark button visibility based on selection
+     */
+    function updateBulkWatermarkButton() {
+        const selectedCount = getSelectedAttachmentsCount();
+        debug('Selected attachments count:', selectedCount);
+        
+        // Find the toolbar where buttons appear
+        let $toolbar = $('.media-toolbar-secondary .media-selection');
+        if ($toolbar.length === 0) {
+            $toolbar = $('.media-toolbar .media-selection');
+        }
+        if ($toolbar.length === 0) {
+            // Fallback: look for delete button container
+            $toolbar = $('.delete-selected-button').parent();
+        }
+        
+        if ($toolbar.length === 0) {
+            debug('Toolbar not found for bulk watermark button');
+            return;
+        }
+        
+        // Remove existing bulk watermark button
+        $toolbar.find('.bulk-watermark-btn').remove();
+        
+        // Add bulk watermark button if items are selected
+        if (selectedCount > 0) {
+            const $bulkBtn = $('<button type="button" class="button bulk-watermark-btn">Bulk Watermark</button>');
+            
+            // Insert before the delete button if it exists, otherwise append
+            const $deleteBtn = $toolbar.find('.delete-selected-button');
+            if ($deleteBtn.length > 0) {
+                $deleteBtn.before($bulkBtn);
+            } else {
+                $toolbar.append($bulkBtn);
+            }
+            
+            debug('Bulk watermark button added to toolbar');
+        }
+    }
+    
+    /**
+     * Get count of selected attachments in grid view
+     */
+    function getSelectedAttachmentsCount() {
+        // Try multiple ways to get selected count
+        let count = 0;
+        
+        // Method 1: Check selected attachments in grid view
+        count = $('.attachment.selected').length;
+        if (count > 0) return count;
+        
+        // Method 2: Check checkboxes
+        count = $('.attachments input[type="checkbox"]:checked').length;
+        if (count > 0) return count;
+        
+        // Method 3: Check media selection
+        count = $('input[name="media[]"]:checked').length;
+        if (count > 0) return count;
+        
+        // Method 4: Check for WordPress selection state
+        if (typeof wp !== 'undefined' && wp.media && wp.media.frame) {
+            const selection = wp.media.frame.state().get('selection');
+            if (selection && selection.length) {
+                count = selection.length;
+            }
+        }
+        
+        return count;
+    }
+    
+    /**
+     * Handle bulk watermark button clicks
+     */
+    function handleBulkWatermarkButton() {
+        $(document).on('click', '.bulk-watermark-btn', function(e) {
+            e.preventDefault();
+            
+            if (isProcessing) {
+                return;
+            }
+            
+            // Check if watermarking is enabled
+            if (typeof watersnap_ajax === 'undefined' || !watersnap_ajax.enabled) {
+                alert(watersnap_ajax ? watersnap_ajax.strings.not_enabled : 'Watermarking is not configured. Please check settings.');
+                return;
+            }
+            
+            // Get selected attachment IDs from grid view
+            const selectedIds = getSelectedAttachmentIds();
+            debug('Selected attachment IDs for bulk watermark:', selectedIds);
+            
+            if (selectedIds.length === 0) {
+                alert(watersnap_ajax.strings.select_images);
+                return;
+            }
+            
+            const confirmMessage = watersnap_ajax.strings.confirm_bulk.replace('%d', selectedIds.length);
+            if (!confirm(confirmMessage)) {
+                return;
+            }
+            
+            applyWatermarkToBulk(selectedIds);
+        });
+    }
+    
+    /**
+     * Get selected attachment IDs from grid view
+     */
+    function getSelectedAttachmentIds() {
+        const selectedIds = [];
+        
+        // Method 1: Get IDs from selected attachments in grid view
+        $('.attachment.selected').each(function() {
+            const id = $(this).data('id') || $(this).attr('data-id');
+            if (id && selectedIds.indexOf(id) === -1) {
+                selectedIds.push(id);
+            }
+        });
+        
+        if (selectedIds.length > 0) return selectedIds;
+        
+        // Method 2: Get from checked checkboxes
+        $('.attachments input[type="checkbox"]:checked').each(function() {
+            const id = $(this).val();
+            if (id && selectedIds.indexOf(id) === -1) {
+                selectedIds.push(id);
+            }
+        });
+        
+        if (selectedIds.length > 0) return selectedIds;
+        
+        // Method 3: Get from media selection
+        $('input[name="media[]"]:checked').each(function() {
+            const id = $(this).val();
+            if (id && selectedIds.indexOf(id) === -1) {
+                selectedIds.push(id);
+            }
+        });
+        
+        if (selectedIds.length > 0) return selectedIds;
+        
+        // Method 4: Get from WordPress media frame
+        if (typeof wp !== 'undefined' && wp.media && wp.media.frame) {
+            const selection = wp.media.frame.state().get('selection');
+            if (selection && selection.length) {
+                selection.each(function(model) {
+                    const id = model.get('id');
+                    if (id && selectedIds.indexOf(id) === -1) {
+                        selectedIds.push(id);
+                    }
+                });
+            }
+        }
+        
+        return selectedIds;
+    }
+
     /**
      * Add bulk watermark action to the bulk actions dropdown
      */
