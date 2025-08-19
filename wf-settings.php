@@ -32,6 +32,33 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 if (!defined('ABSPATH')) exit;
 
 /**
+ * Show admin notice if watermark is not configured
+ */
+function watersnap_admin_notices() {
+    $screen = get_current_screen();
+    
+    // Only show on media library page
+    if ($screen && $screen->id === 'upload') {
+        $watermark_enabled = wf_settings_val('enable-watermark');
+        $watermark_id = wf_settings_val('watermark');
+        
+        if (!$watermark_enabled || !$watermark_id) {
+            $settings_url = admin_url('options-general.php?page=wf-settings');
+            echo '<div class="notice notice-info is-dismissible">';
+            echo '<p><strong>WaterSnap:</strong> ';
+            if (!$watermark_enabled) {
+                echo 'Watermarking is not enabled. ';
+            } else {
+                echo 'No watermark image configured. ';
+            }
+            echo 'To use watermarking features in the Media Library, please <a href="' . esc_url($settings_url) . '">configure WaterSnap settings</a>.</p>';
+            echo '</div>';
+        }
+    }
+}
+add_action('admin_notices', 'watersnap_admin_notices');
+
+/**
  * Enqueue admin CSS/JS for settings page
  *
  * @param string $hook The current admin page hook
@@ -57,23 +84,30 @@ function wf_settings_enqueue_admin_scripts($hook) {
     
     // Enqueue scripts for media library page
     if ($hook === 'upload.php') {
-        wp_enqueue_style('dashicons');
-        wp_enqueue_style('watersnap-media', plugin_dir_url(__FILE__) . 'assets/css/watersnap-media.css', [], '1.0.0');
-        wp_enqueue_script('watersnap-media', plugin_dir_url(__FILE__) . 'assets/js/watersnap-media.js', ['jquery'], '1.0.0', true);
+        // Check if watermarking is enabled and configured before loading scripts
+        $watermark_enabled = wf_settings_val('enable-watermark');
+        $watermark_id = wf_settings_val('watermark');
         
-        // Localize script for AJAX
-        wp_localize_script('watersnap-media', 'watersnap_ajax', [
-            'ajax_url' => admin_url('admin-ajax.php'),
-            'nonce' => wp_create_nonce('watersnap_media_nonce'),
-            'strings' => [
-                'watermark_success' => __('Watermark applied successfully', 'watersnap'),
-                'watermark_error' => __('Failed to apply watermark', 'watersnap'),
-                'processing' => __('Processing...', 'watersnap'),
-                'select_images' => __('Please select at least one image', 'watersnap'),
-                'watermark_not_configured' => __('Watermark not configured. Please configure it in settings.', 'watersnap'),
-                'confirm_bulk' => __('Apply watermark to %d selected images?', 'watersnap')
-            ]
-        ]);
+        if ($watermark_enabled && $watermark_id) {
+            wp_enqueue_style('dashicons');
+            wp_enqueue_style('watersnap-media', plugin_dir_url(__FILE__) . 'assets/css/watersnap-media.css', [], '1.0.1');
+            wp_enqueue_script('watersnap-media', plugin_dir_url(__FILE__) . 'assets/js/watersnap-media.js', ['jquery'], '1.0.1', true);
+            
+            // Localize script for AJAX
+            wp_localize_script('watersnap-media', 'watersnap_ajax', [
+                'ajax_url' => admin_url('admin-ajax.php'),
+                'nonce' => wp_create_nonce('watersnap_media_nonce'),
+                'debug' => defined('WP_DEBUG') && WP_DEBUG,
+                'strings' => [
+                    'watermark_success' => __('Watermark applied successfully', 'watersnap'),
+                    'watermark_error' => __('Failed to apply watermark', 'watersnap'),
+                    'processing' => __('Processing...', 'watersnap'),
+                    'select_images' => __('Please select at least one image', 'watersnap'),
+                    'watermark_not_configured' => __('Watermark not configured. Please configure it in settings.', 'watersnap'),
+                    'confirm_bulk' => __('Apply watermark to %d selected images?', 'watersnap')
+                ]
+            ]);
+        }
     }
 }
 add_action('admin_enqueue_scripts', 'wf_settings_enqueue_admin_scripts');

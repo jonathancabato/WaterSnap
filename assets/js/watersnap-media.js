@@ -8,8 +8,29 @@
     
     let isProcessing = false;
     
+    // Debug function
+    function debug(message, data) {
+        if (typeof watersnap_ajax !== 'undefined' && watersnap_ajax.debug) {
+            console.log('[WaterSnap]', message, data || '');
+        }
+    }
+    
     // Initialize when DOM is ready
     $(document).ready(function() {
+        debug('Initializing WaterSnap media library functionality');
+        
+        // Check if we're on the right page
+        if (typeof pagenow !== 'undefined' && pagenow !== 'upload') {
+            debug('Not on upload page, skipping initialization');
+            return;
+        }
+        
+        // Check if watersnap_ajax is loaded
+        if (typeof watersnap_ajax === 'undefined') {
+            console.error('[WaterSnap] watersnap_ajax object not found. Make sure watermark is enabled and configured in settings.');
+            return;
+        }
+        
         initializeMediaLibraryWatermark();
     });
     
@@ -17,20 +38,46 @@
      * Initialize the media library watermark functionality
      */
     function initializeMediaLibraryWatermark() {
-        // Add bulk action
-        addBulkWatermarkAction();
+        debug('Starting media library watermark initialization');
         
-        // Add individual watermark buttons
-        addIndividualWatermarkButtons();
-        
-        // Handle bulk action form submission
-        handleBulkActionSubmission();
-        
-        // Handle individual watermark buttons
-        handleIndividualWatermarkButtons();
+        // Wait a bit for WordPress to fully load the media library
+        setTimeout(function() {
+            // Add bulk action
+            addBulkWatermarkAction();
+            
+            // Add individual watermark buttons
+            addIndividualWatermarkButtons();
+            
+            // Handle bulk action form submission
+            handleBulkActionSubmission();
+            
+            // Handle individual watermark buttons
+            handleIndividualWatermarkButtons();
+            
+        // Debug information display for troubleshooting
+        setTimeout(function() {
+            if (watersnap_ajax.debug) {
+                const debugInfo = {
+                    'Page': typeof pagenow !== 'undefined' ? pagenow : 'unknown',
+                    'jQuery version': $.fn.jquery,
+                    'Attachments found': $('.attachment').length,
+                    'List rows found': $('.wp-list-table tbody tr').length,
+                    'Bulk selectors found': $('#bulk-action-selector-top').length,
+                    'Watermark buttons added': $('.watermark-btn').length
+                };
+                debug('Debug information:', debugInfo);
+                
+                // If no buttons were added, show troubleshooting info
+                if ($('.watermark-btn').length === 0 && ($('.attachment').length > 0 || $('.wp-list-table tbody tr').length > 0)) {
+                    console.warn('[WaterSnap] No watermark buttons were added. This might be due to DOM structure changes in WordPress. Debug info:', debugInfo);
+                }
+            }
+        }, 2000);
+        }, 500);
         
         // Re-initialize when view changes (list/grid view)
         $(document).on('click', '.view-switch a', function() {
+            debug('View switch detected, re-initializing buttons');
             setTimeout(function() {
                 addIndividualWatermarkButtons();
             }, 500);
@@ -38,9 +85,20 @@
         
         // Re-initialize when pagination changes
         $(document).on('click', '.tablenav-pages a', function() {
+            debug('Pagination change detected, re-initializing buttons');
             setTimeout(function() {
                 addIndividualWatermarkButtons();
             }, 500);
+        });
+        
+        // Re-initialize on AJAX complete (for any dynamic content loading)
+        $(document).ajaxComplete(function(event, xhr, settings) {
+            if (settings.url && settings.url.indexOf('admin-ajax.php') !== -1) {
+                debug('AJAX complete detected, re-initializing buttons');
+                setTimeout(function() {
+                    addIndividualWatermarkButtons();
+                }, 200);
+            }
         });
     }
     
@@ -48,9 +106,18 @@
      * Add bulk watermark action to the bulk actions dropdown
      */
     function addBulkWatermarkAction() {
+        debug('Adding bulk watermark action');
+        
         const bulkActions = $('#bulk-action-selector-top, #bulk-action-selector-bottom');
+        debug('Found bulk action selectors:', bulkActions.length);
+        
         if (bulkActions.length && !bulkActions.find('option[value="watermark"]').length) {
             bulkActions.append('<option value="watermark">Apply Watermark</option>');
+            debug('Bulk watermark action added successfully');
+        } else if (bulkActions.find('option[value="watermark"]').length) {
+            debug('Bulk watermark action already exists');
+        } else {
+            debug('No bulk action selectors found');
         }
     }
     
@@ -58,38 +125,92 @@
      * Add individual watermark buttons to each image row
      */
     function addIndividualWatermarkButtons() {
-        // Grid view (upload.php)
-        $('.attachment').each(function() {
+        debug('Adding individual watermark buttons');
+        
+        let addedGridButtons = 0;
+        let addedListButtons = 0;
+        
+        // Grid view (upload.php) - Try multiple selectors for different WordPress versions
+        const gridSelectors = ['.attachment', '.attachment-preview', '.attachments-browser .attachment'];
+        let $gridAttachments = $();
+        
+        gridSelectors.forEach(function(selector) {
+            const $found = $(selector);
+            if ($found.length > 0) {
+                $gridAttachments = $gridAttachments.add($found);
+            }
+        });
+        
+        debug('Found grid attachments:', $gridAttachments.length);
+        
+        $gridAttachments.each(function() {
             const $attachment = $(this);
-            const attachmentId = $attachment.data('id');
+            const attachmentId = $attachment.data('id') || $attachment.attr('data-id');
             
             if (!attachmentId || $attachment.find('.watermark-btn').length > 0) {
                 return;
             }
             
-            // Check if it's an image
+            // Check if it's an image - try multiple ways to detect images
             const $img = $attachment.find('img');
-            if ($img.length === 0) {
+            const $preview = $attachment.find('.attachment-preview');
+            const hasImageClass = $attachment.hasClass('image') || $preview.hasClass('type-image');
+            
+            if ($img.length === 0 && !hasImageClass) {
                 return;
             }
             
-            // Add watermark button
+            // Add watermark button - try different container approaches
             const $button = $('<button type="button" class="button watermark-btn" data-id="' + attachmentId + '">Add Watermark</button>');
-            $attachment.find('.attachment-preview').append($button);
+            
+            const $container = $attachment.find('.attachment-preview');
+            if ($container.length > 0) {
+                $container.append($button);
+                addedGridButtons++;
+            } else {
+                $attachment.append($button);
+                addedGridButtons++;
+            }
         });
         
-        // List view
-        $('.wp-list-table tbody tr').each(function() {
+        // List view - Try multiple selectors for different WordPress versions
+        const listSelectors = [
+            '.wp-list-table tbody tr',
+            '#the-list tr',
+            '.media-list-table tbody tr'
+        ];
+        let $listRows = $();
+        
+        listSelectors.forEach(function(selector) {
+            const $found = $(selector);
+            if ($found.length > 0) {
+                $listRows = $listRows.add($found);
+            }
+        });
+        
+        debug('Found list rows:', $listRows.length);
+        
+        $listRows.each(function() {
             const $row = $(this);
-            const attachmentId = $row.find('.check-column input[type="checkbox"]').val();
+            
+            // Try multiple ways to get attachment ID
+            let attachmentId = $row.find('.check-column input[type="checkbox"]').val();
+            if (!attachmentId) {
+                attachmentId = $row.find('input[name="media[]"]').val();
+            }
+            if (!attachmentId) {
+                attachmentId = $row.attr('id') ? $row.attr('id').replace('post-', '') : null;
+            }
             
             if (!attachmentId || $row.find('.watermark-btn').length > 0) {
                 return;
             }
             
-            // Check if it's an image (has a thumbnail)
-            const $thumbnail = $row.find('.media-icon img');
-            if ($thumbnail.length === 0) {
+            // Check if it's an image (has a thumbnail or image class)
+            const $thumbnail = $row.find('.media-icon img, .column-icon img');
+            const hasImageIcon = $row.find('.media-icon').hasClass('image-icon');
+            
+            if ($thumbnail.length === 0 && !hasImageIcon) {
                 return;
             }
             
@@ -97,16 +218,61 @@
             const $actions = $row.find('.row-actions');
             if ($actions.length > 0) {
                 $actions.append(' | <span class="watermark"><button type="button" class="button-link watermark-btn" data-id="' + attachmentId + '">Add Watermark</button></span>');
+                addedListButtons++;
             }
         });
+        
+        debug('Added watermark buttons - Grid:', addedGridButtons, 'List:', addedListButtons);
+        
+        if (addedGridButtons === 0 && addedListButtons === 0) {
+            debug('No watermark buttons added. DOM structure:', {
+                attachments: $('.attachment').length,
+                listRows: $('.wp-list-table tbody tr').length,
+                bulkActions: $('#bulk-action-selector-top').length
+            });
+        }
     }
     
     /**
      * Handle bulk action form submission
      */
     function handleBulkActionSubmission() {
-        $('#posts-filter').on('submit', function(e) {
-            const action = $('#bulk-action-selector-top').val() || $('#bulk-action-selector-bottom').val();
+        debug('Setting up bulk action form handler');
+        
+        // Try multiple form selectors
+        const formSelectors = ['#posts-filter', '#media-form', '.wp-list-table form'];
+        let $form = $();
+        
+        formSelectors.forEach(function(selector) {
+            const $found = $(selector);
+            if ($found.length > 0) {
+                $form = $form.add($found);
+            }
+        });
+        
+        debug('Found forms for bulk actions:', $form.length);
+        
+        $form.on('submit', function(e) {
+            // Get action from both dropdowns
+            const actionTop = $('#bulk-action-selector-top').val();
+            const actionBottom = $('#bulk-action-selector-bottom').val();
+            const action = actionTop || actionBottom;
+            
+            debug('Form submitted with action:', action);
+            
+            if (action === 'watermark') {
+                e.preventDefault();
+                handleBulkWatermark();
+            }
+        });
+        
+        // Also handle the doaction button clicks directly
+        $('.bulkactions input[type="submit"]').on('click', function(e) {
+            const $button = $(this);
+            const $container = $button.closest('.bulkactions');
+            const action = $container.find('select').val();
+            
+            debug('Bulk action button clicked:', action);
             
             if (action === 'watermark') {
                 e.preventDefault();
@@ -143,10 +309,27 @@
             return;
         }
         
+        debug('Handling bulk watermark');
+        
         const selectedIds = [];
-        $('input[name="media[]"]:checked').each(function() {
-            selectedIds.push($(this).val());
+        
+        // Try multiple selectors for checkboxes
+        const checkboxSelectors = [
+            'input[name="media[]"]:checked',
+            'input[name="post[]"]:checked',
+            '.check-column input[type="checkbox"]:checked'
+        ];
+        
+        checkboxSelectors.forEach(function(selector) {
+            $(selector).each(function() {
+                const id = $(this).val();
+                if (id && selectedIds.indexOf(id) === -1) {
+                    selectedIds.push(id);
+                }
+            });
         });
+        
+        debug('Selected attachment IDs:', selectedIds);
         
         if (selectedIds.length === 0) {
             alert(watersnap_ajax.strings.select_images);
