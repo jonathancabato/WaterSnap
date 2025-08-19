@@ -84,30 +84,31 @@ function wf_settings_enqueue_admin_scripts($hook) {
     
     // Enqueue scripts for media library page
     if ($hook === 'upload.php') {
-        // Check if watermarking is enabled and configured before loading scripts
+        // Always load scripts on media library page, but check configuration
         $watermark_enabled = wf_settings_val('enable-watermark');
         $watermark_id = wf_settings_val('watermark');
         
-        if ($watermark_enabled && $watermark_id) {
-            wp_enqueue_style('dashicons');
-            wp_enqueue_style('watersnap-media', plugin_dir_url(__FILE__) . 'assets/css/watersnap-media.css', [], '1.0.1');
-            wp_enqueue_script('watersnap-media', plugin_dir_url(__FILE__) . 'assets/js/watersnap-media.js', ['jquery'], '1.0.1', true);
-            
-            // Localize script for AJAX
-            wp_localize_script('watersnap-media', 'watersnap_ajax', [
-                'ajax_url' => admin_url('admin-ajax.php'),
-                'nonce' => wp_create_nonce('watersnap_media_nonce'),
-                'debug' => defined('WP_DEBUG') && WP_DEBUG,
-                'strings' => [
-                    'watermark_success' => __('Watermark applied successfully', 'watersnap'),
-                    'watermark_error' => __('Failed to apply watermark', 'watersnap'),
-                    'processing' => __('Processing...', 'watersnap'),
-                    'select_images' => __('Please select at least one image', 'watersnap'),
-                    'watermark_not_configured' => __('Watermark not configured. Please configure it in settings.', 'watersnap'),
-                    'confirm_bulk' => __('Apply watermark to %d selected images?', 'watersnap')
-                ]
-            ]);
-        }
+        wp_enqueue_style('dashicons');
+        wp_enqueue_style('watersnap-media', plugin_dir_url(__FILE__) . 'assets/css/watersnap-media.css', [], '1.0.2');
+        wp_enqueue_script('watersnap-media', plugin_dir_url(__FILE__) . 'assets/js/watersnap-media.js', ['jquery'], '1.0.2', true);
+        
+        // Localize script for AJAX
+        wp_localize_script('watersnap-media', 'watersnap_ajax', [
+            'ajax_url' => admin_url('admin-ajax.php'),
+            'nonce' => wp_create_nonce('watersnap_media_nonce'),
+            'debug' => defined('WP_DEBUG') && WP_DEBUG,
+            'enabled' => $watermark_enabled && $watermark_id,
+            'settings_url' => admin_url('options-general.php?page=wf-settings'),
+            'strings' => [
+                'watermark_success' => __('Watermark applied successfully', 'watersnap'),
+                'watermark_error' => __('Failed to apply watermark', 'watersnap'),
+                'processing' => __('Processing...', 'watersnap'),
+                'select_images' => __('Please select at least one image', 'watersnap'),
+                'watermark_not_configured' => __('Watermark not configured. Please configure it in settings.', 'watersnap'),
+                'confirm_bulk' => __('Apply watermark to %d selected images?', 'watersnap'),
+                'not_enabled' => __('Watermarking is not enabled or configured. Please check settings.', 'watersnap')
+            ]
+        ]);
     }
 }
 add_action('admin_enqueue_scripts', 'wf_settings_enqueue_admin_scripts');

@@ -15,6 +15,40 @@
         }
     }
     
+    // Simple fallback injection for debugging
+    function forceAddWatermarkButtons() {
+        debug('Force adding watermark buttons as fallback');
+        
+        // Force add bulk action
+        if ($('#bulk-action-selector-top option[value="watermark"]').length === 0) {
+            $('#bulk-action-selector-top, #bulk-action-selector-bottom').append('<option value="watermark">Apply Watermark</option>');
+            debug('Force added bulk watermark action');
+        }
+        
+        // Force add grid buttons
+        $('.attachment').each(function(index) {
+            if ($(this).find('.watermark-btn').length === 0) {
+                const attachmentId = $(this).data('id') || $(this).attr('data-id') || 'unknown-' + index;
+                const $btn = $('<button class="button watermark-btn" data-id="' + attachmentId + '" style="position:absolute;bottom:5px;left:5px;z-index:999;font-size:11px;padding:2px 6px;">Add Watermark</button>');
+                $(this).css('position', 'relative').append($btn);
+            }
+        });
+        
+        // Force add list buttons
+        $('.wp-list-table tbody tr').each(function(index) {
+            if ($(this).find('.watermark-btn').length === 0) {
+                const $checkbox = $(this).find('input[type="checkbox"]').first();
+                const attachmentId = $checkbox.val() || 'unknown-' + index;
+                const $actions = $(this).find('.row-actions');
+                if ($actions.length > 0) {
+                    $actions.append(' | <span class="watermark"><button type="button" class="button-link watermark-btn" data-id="' + attachmentId + '">Add Watermark</button></span>');
+                }
+            }
+        });
+        
+        debug('Force injection complete. Buttons found:', $('.watermark-btn').length);
+    }
+    
     // Initialize when DOM is ready
     $(document).ready(function() {
         debug('Initializing WaterSnap media library functionality');
@@ -27,11 +61,24 @@
         
         // Check if watersnap_ajax is loaded
         if (typeof watersnap_ajax === 'undefined') {
-            console.error('[WaterSnap] watersnap_ajax object not found. Make sure watermark is enabled and configured in settings.');
+            console.error('[WaterSnap] watersnap_ajax object not found. Make sure the WaterSnap plugin is activated.');
             return;
         }
         
+        // Always initialize UI even if not configured, so users can see what's available
         initializeMediaLibraryWatermark();
+        
+        // Show configuration message if not enabled
+        if (!watersnap_ajax.enabled) {
+            debug('Watermarking not enabled or configured');
+            console.log('[WaterSnap] Watermarking is not enabled or configured. Buttons will be shown but will prompt for configuration. Configure at:', watersnap_ajax.settings_url);
+        }
+        
+        // Add a manual trigger for debugging
+        if (watersnap_ajax.debug) {
+            console.log('[WaterSnap] Debug mode enabled. Run watersnap_force_buttons() in console to force add buttons.');
+            window.watersnap_force_buttons = forceAddWatermarkButtons;
+        }
     });
     
     /**
@@ -70,6 +117,7 @@
                 // If no buttons were added, show troubleshooting info
                 if ($('.watermark-btn').length === 0 && ($('.attachment').length > 0 || $('.wp-list-table tbody tr').length > 0)) {
                     console.warn('[WaterSnap] No watermark buttons were added. This might be due to DOM structure changes in WordPress. Debug info:', debugInfo);
+                    console.log('[WaterSnap] Try running watersnap_force_buttons() in console to force add buttons for testing.');
                 }
             }
         }, 2000);
@@ -292,6 +340,12 @@
                 return;
             }
             
+            // Check if watermarking is enabled
+            if (typeof watersnap_ajax === 'undefined' || !watersnap_ajax.enabled) {
+                alert(watersnap_ajax ? watersnap_ajax.strings.not_enabled : 'Watermarking is not configured. Please check settings.');
+                return;
+            }
+            
             const attachmentId = $(this).data('id');
             if (!attachmentId) {
                 return;
@@ -306,6 +360,12 @@
      */
     function handleBulkWatermark() {
         if (isProcessing) {
+            return;
+        }
+        
+        // Check if watermarking is enabled
+        if (typeof watersnap_ajax === 'undefined' || !watersnap_ajax.enabled) {
+            alert(watersnap_ajax ? watersnap_ajax.strings.not_enabled : 'Watermarking is not configured. Please check settings.');
             return;
         }
         
