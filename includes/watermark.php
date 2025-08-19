@@ -207,15 +207,28 @@ function watersnap_process_image($image_path, $watermark_id) {
             imagedestroy($temp_watermark);
         }
     } else {
-        // For JPEG, GIF, and other formats, use the standard merge method
+        // For JPEG, GIF, and other formats, use proper alpha blending for PNG watermarks
         imagealphablending($image, true);
-        imagecopymerge(
-            $image, $resized_watermark,
-            $position_coords['x'], $position_coords['y'],
-            0, 0,
-            $new_watermark_width, $new_watermark_height,
-            $opacity
-        );
+        
+        // Check if watermark is PNG and has transparency - use custom alpha blending
+        if ($watermark_info[2] === IMAGETYPE_PNG) {
+            watersnap_alpha_blend(
+                $image, $resized_watermark,
+                $position_coords['x'], $position_coords['y'],
+                0, 0,
+                $new_watermark_width, $new_watermark_height,
+                $opacity
+            );
+        } else {
+            // For non-PNG watermarks, use the standard merge method
+            imagecopymerge(
+                $image, $resized_watermark,
+                $position_coords['x'], $position_coords['y'],
+                0, 0,
+                $new_watermark_width, $new_watermark_height,
+                $opacity
+            );
+        }
     }
     
     // Save the watermarked image
@@ -266,6 +279,75 @@ function watersnap_apply_opacity($watermark, $opacity) {
     }
     
     return $temp;
+}
+
+/**
+ * Blend a PNG watermark with transparency onto any image format
+ * 
+ * This function properly handles PNG alpha transparency when applying watermarks
+ * to JPEG and other formats that don't support transparency themselves.
+ *
+ * @param resource $destination The destination image resource
+ * @param resource $watermark The watermark image resource (PNG with alpha)
+ * @param int $dst_x Destination X coordinate
+ * @param int $dst_y Destination Y coordinate
+ * @param int $src_x Source X coordinate (usually 0)
+ * @param int $src_y Source Y coordinate (usually 0)
+ * @param int $width Width of the watermark area
+ * @param int $height Height of the watermark area
+ * @param int $opacity Opacity percentage (1-100)
+ * @return bool Success status
+ */
+function watersnap_alpha_blend($destination, $watermark, $dst_x, $dst_y, $src_x, $src_y, $width, $height, $opacity) {
+    $opacity_factor = $opacity / 100.0;
+    
+    for ($x = 0; $x < $width; $x++) {
+        for ($y = 0; $y < $height; $y++) {
+            $wm_x = $src_x + $x;
+            $wm_y = $src_y + $y;
+            $dest_x = $dst_x + $x;
+            $dest_y = $dst_y + $y;
+            
+            // Check bounds
+            if ($wm_x >= imagesx($watermark) || $wm_y >= imagesy($watermark) ||
+                $dest_x >= imagesx($destination) || $dest_y >= imagesy($destination) ||
+                $dest_x < 0 || $dest_y < 0) {
+                continue;
+            }
+            
+            // Get watermark pixel
+            $watermark_pixel = imagecolorat($watermark, $wm_x, $wm_y);
+            
+            // Extract RGBA from watermark pixel
+            $wm_alpha = ($watermark_pixel >> 24) & 0xFF;
+            $wm_red = ($watermark_pixel >> 16) & 0xFF;
+            $wm_green = ($watermark_pixel >> 8) & 0xFF;
+            $wm_blue = $watermark_pixel & 0xFF;
+            
+            // Skip fully transparent pixels
+            if ($wm_alpha == 127) continue;
+            
+            // Get background pixel
+            $bg_pixel = imagecolorat($destination, $dest_x, $dest_y);
+            $bg_red = ($bg_pixel >> 16) & 0xFF;
+            $bg_green = ($bg_pixel >> 8) & 0xFF;
+            $bg_blue = $bg_pixel & 0xFF;
+            
+            // Calculate effective alpha (considering both watermark alpha and opacity)
+            $effective_alpha = (127 - $wm_alpha) / 127.0 * $opacity_factor;
+            
+            // Blend colors
+            $final_red = (int)($wm_red * $effective_alpha + $bg_red * (1 - $effective_alpha));
+            $final_green = (int)($wm_green * $effective_alpha + $bg_green * (1 - $effective_alpha));
+            $final_blue = (int)($wm_blue * $effective_alpha + $bg_blue * (1 - $effective_alpha));
+            
+            // Set the blended pixel
+            $final_color = imagecolorallocate($destination, $final_red, $final_green, $final_blue);
+            imagesetpixel($destination, $dest_x, $dest_y, $final_color);
+        }
+    }
+    
+    return true;
 }
 
 /**
