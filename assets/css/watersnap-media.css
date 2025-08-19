@@ -1,0 +1,267 @@
+/**
+ * WaterSnap Media Library Styles
+ * Styles for the watermark functionality in WordPress Media Library
+ */
+
+/* Watermark button styles */
+.watermark-btn {
+    font-size: 12px;
+    padding: 4px 8px;
+    margin-top: 5px;
+    background: #2271b1;
+    color: white;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.watermark-btn:hover {
+    background: #135e96;
+    color: white;
+}
+
+.watermark-btn:disabled {
+    background: #8c8f94;
+    cursor: not-allowed;
+}
+
+.watermark-btn.watermarked {
+    background: #00a32a;
+    cursor: default;
+}
+
+.watermark-btn.watermarked:hover {
+    background: #00a32a;
+}
+
+/* Grid view (upload.php) button positioning */
+.attachment .watermark-btn {
+    position: absolute;
+    bottom: 5px;
+    left: 5px;
+    right: 5px;
+    z-index: 10;
+}
+
+/* List view button styles */
+.row-actions .watermark .watermark-btn {
+    color: #2271b1;
+    text-decoration: none;
+    font-size: 13px;
+    padding: 0;
+    background: none;
+    border: none;
+}
+
+.row-actions .watermark .watermark-btn:hover {
+    color: #135e96;
+    background: none;
+}
+
+.row-actions .watermark .watermark-btn.watermarked {
+    color: #00a32a;
+}
+
+.row-actions .watermark .watermark-btn.watermarked:hover {
+    color: #00a32a;
+}
+
+/* Progress modal styles */
+.watersnap-progress-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.7);
+    z-index: 100000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.watersnap-progress-content {
+    background: white;
+    padding: 30px;
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    min-width: 400px;
+    max-width: 500px;
+}
+
+.watersnap-progress-content h3 {
+    margin: 0 0 20px 0;
+    font-size: 18px;
+    color: #23282d;
+}
+
+.watersnap-progress-bar {
+    background: #e1e1e1;
+    border-radius: 10px;
+    overflow: hidden;
+    height: 20px;
+    margin-bottom: 15px;
+    position: relative;
+}
+
+.watersnap-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #2271b1, #4f94d4);
+    transition: width 0.3s ease;
+    border-radius: 10px;
+}
+
+.watersnap-progress-text {
+    text-align: center;
+    font-size: 14px;
+    color: #555;
+    margin-bottom: 10px;
+}
+
+.watersnap-progress-results {
+    background: #f0f0f1;
+    padding: 15px;
+    border-radius: 5px;
+    font-size: 14px;
+    line-height: 1.6;
+    margin-top: 15px;
+}
+
+/* Media library enhancements */
+.media-toolbar {
+    position: relative;
+}
+
+/* Responsive adjustments */
+@media screen and (max-width: 782px) {
+    .watersnap-progress-content {
+        margin: 20px;
+        min-width: auto;
+        max-width: none;
+    }
+    
+    .attachment .watermark-btn {
+        font-size: 11px;
+        padding: 3px 6px;
+    }
+}
+
+/* Animation for successful watermarking */
+@keyframes watermarkSuccess {
+    0% { background: #2271b1; }
+    50% { background: #00a32a; transform: scale(1.05); }
+    100% { background: #00a32a; transform: scale(1); }
+}
+
+.watermark-btn.watermarked {
+    animation: watermarkSuccess 0.5s ease-out;
+}
+
+/* Loading state styles */
+.watermark-btn.loading {
+    position: relative;
+    color: transparent;
+}
+
+.watermark-btn.loading:after {
+    content: '';
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    top: 50%;
+    left: 50%;
+    margin-left: -8px;
+    margin-top: -8px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    border-top-color: #ffffff;
+    animation: button-loading-spinner 1s ease infinite;
+}
+
+@keyframes button-loading-spinner {
+    from {
+        transform: rotate(0turn);
+    }
+    to {
+        transform: rotate(1turn);
+    }
+}
+
+/* Notice enhancements */
+.notice.watersnap-notice {
+    border-left-color: #2271b1;
+}
+
+.notice.watersnap-notice.notice-success {
+    border-left-color: #00a32a;
+}
+
+.notice.watersnap-notice.notice-error {
+    border-left-color: #d63638;
+}
+
+/* Bulk watermark button for grid view */
+.bulk-watermark-btn {
+    background: #2271b1;
+    color: white;
+    border: 1px solid #2271b1;
+    border-radius: 3px;
+    padding: 8px 12px;
+    margin-right: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.bulk-watermark-btn:hover {
+    background: #135e96;
+    border-color: #135e96;
+    color: white;
+}
+
+.bulk-watermark-btn:active,
+.bulk-watermark-btn:focus {
+    background: #135e96;
+    border-color: #135e96;
+    color: white;
+    box-shadow: 0 0 0 1px #135e96;
+}
+
+.bulk-watermark-btn:disabled {
+    background: #8c8f94;
+    border-color: #8c8f94;
+    color: white;
+    cursor: not-allowed;
+}
+
+/* Ensure proper spacing with other toolbar buttons */
+.media-selection .bulk-watermark-btn {
+    display: inline-block;
+    vertical-align: middle;
+}
+
+/* Media toolbar enhancements */
+.media-toolbar .media-selection {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.media-toolbar .media-selection .bulk-watermark-btn {
+    margin-right: 0;
+}
+
+/* Handle different WordPress versions and themes */
+.media-toolbar-secondary .media-selection .bulk-watermark-btn,
+.media-toolbar-primary .media-selection .bulk-watermark-btn {
+    flex-shrink: 0;
+}
+
+/* Mobile responsiveness for bulk button */
+@media screen and (max-width: 782px) {
+    .bulk-watermark-btn {
+        padding: 6px 10px;
+        font-size: 12px;
+    }
+}
