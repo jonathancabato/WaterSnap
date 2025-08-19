@@ -977,3 +977,6 @@ function wf_settings_add_admin_menu() {
     add_options_page('WaterSnap Settings', 'WaterSnap Settings', 'manage_options', 'wf-settings', 'wf_settings_render_admin_page');
 }
 add_action('admin_menu', 'wf_settings_add_admin_menu');
+
+// Include watermark functionality
+require_once plugin_dir_path(__FILE__) . 'includes/watermark.php';
