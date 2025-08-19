@@ -54,6 +54,27 @@ function wf_settings_enqueue_admin_scripts($hook) {
             'security_nonce' => wp_create_nonce('wf_settings_security')
         ]);
     }
+    
+    // Enqueue scripts for media library page
+    if ($hook === 'upload.php') {
+        wp_enqueue_style('dashicons');
+        wp_enqueue_style('watersnap-media', plugin_dir_url(__FILE__) . 'assets/css/watersnap-media.css', [], '1.0.0');
+        wp_enqueue_script('watersnap-media', plugin_dir_url(__FILE__) . 'assets/js/watersnap-media.js', ['jquery'], '1.0.0', true);
+        
+        // Localize script for AJAX
+        wp_localize_script('watersnap-media', 'watersnap_ajax', [
+            'ajax_url' => admin_url('admin-ajax.php'),
+            'nonce' => wp_create_nonce('watersnap_media_nonce'),
+            'strings' => [
+                'watermark_success' => __('Watermark applied successfully', 'watersnap'),
+                'watermark_error' => __('Failed to apply watermark', 'watersnap'),
+                'processing' => __('Processing...', 'watersnap'),
+                'select_images' => __('Please select at least one image', 'watersnap'),
+                'watermark_not_configured' => __('Watermark not configured. Please configure it in settings.', 'watersnap'),
+                'confirm_bulk' => __('Apply watermark to %d selected images?', 'watersnap')
+            ]
+        ]);
+    }
 }
 add_action('admin_enqueue_scripts', 'wf_settings_enqueue_admin_scripts');
 
@@ -958,6 +979,169 @@ function wf_settings_get_attachment($id) {
     $instance = WF_Settings_Framework::instance();
     return $instance->get_attachment_details($id);
 }
+
+/**
+ * AJAX handler for applying watermark to existing images
+ */
+function watersnap_ajax_apply_watermark() {
+    // Verify nonce
+    if (!wp_verify_nonce($_POST['nonce'], 'watersnap_media_nonce')) {
+        wp_die(json_encode(['success' => false, 'message' => 'Security check failed']));
+    }
+    
+    // Check user capabilities
+    if (!current_user_can('upload_files')) {
+        wp_die(json_encode(['success' => false, 'message' => 'Insufficient permissions']));
+    }
+    
+    $attachment_id = intval($_POST['attachment_id']);
+    if (!$attachment_id) {
+        wp_die(json_encode(['success' => false, 'message' => 'Invalid attachment ID']));
+    }
+    
+    // Check if watermarking is enabled and configured
+    if (!wf_settings_val('enable-watermark')) {
+        wp_die(json_encode(['success' => false, 'message' => 'Watermarking is not enabled']));
+    }
+    
+    $watermark_id = wf_settings_val('watermark');
+    if (!$watermark_id) {
+        wp_die(json_encode(['success' => false, 'message' => 'No watermark image configured']));
+    }
+    
+    // Get the original image file path
+    $original_file = get_attached_file($attachment_id);
+    if (!$original_file || !file_exists($original_file)) {
+        wp_die(json_encode(['success' => false, 'message' => 'Image file not found']));
+    }
+    
+    // Check if this is an image
+    $image_type = wp_check_filetype($original_file);
+    if (strpos($image_type['type'], 'image/') !== 0) {
+        wp_die(json_encode(['success' => false, 'message' => 'File is not an image']));
+    }
+    
+    // Avoid watermarking the watermark itself
+    if ($attachment_id === $watermark_id) {
+        wp_die(json_encode(['success' => false, 'message' => 'Cannot watermark the watermark image itself']));
+    }
+    
+    // Apply watermark to the original image
+    $result = watersnap_process_image($original_file, $watermark_id);
+    
+    if ($result) {
+        // Also apply watermark to all generated sizes
+        $metadata = wp_get_attachment_metadata($attachment_id);
+        if (isset($metadata['sizes']) && is_array($metadata['sizes'])) {
+            $base_dir = dirname($original_file);
+            
+            foreach ($metadata['sizes'] as $size_name => $size_data) {
+                $size_file = $base_dir . '/' . $size_data['file'];
+                if (file_exists($size_file)) {
+                    watersnap_process_image($size_file, $watermark_id);
+                }
+            }
+        }
+        
+        wp_die(json_encode(['success' => true, 'message' => 'Watermark applied successfully']));
+    } else {
+        wp_die(json_encode(['success' => false, 'message' => 'Failed to apply watermark']));
+    }
+}
+add_action('wp_ajax_watersnap_apply_watermark', 'watersnap_ajax_apply_watermark');
+
+/**
+ * AJAX handler for bulk watermarking
+ */
+function watersnap_ajax_bulk_watermark() {
+    // Verify nonce
+    if (!wp_verify_nonce($_POST['nonce'], 'watersnap_media_nonce')) {
+        wp_die(json_encode(['success' => false, 'message' => 'Security check failed']));
+    }
+    
+    // Check user capabilities
+    if (!current_user_can('upload_files')) {
+        wp_die(json_encode(['success' => false, 'message' => 'Insufficient permissions']));
+    }
+    
+    $attachment_ids = isset($_POST['attachment_ids']) ? array_map('intval', $_POST['attachment_ids']) : [];
+    if (empty($attachment_ids)) {
+        wp_die(json_encode(['success' => false, 'message' => 'No images selected']));
+    }
+    
+    // Check if watermarking is enabled and configured
+    if (!wf_settings_val('enable-watermark')) {
+        wp_die(json_encode(['success' => false, 'message' => 'Watermarking is not enabled']));
+    }
+    
+    $watermark_id = wf_settings_val('watermark');
+    if (!$watermark_id) {
+        wp_die(json_encode(['success' => false, 'message' => 'No watermark image configured']));
+    }
+    
+    $results = [];
+    $successful = 0;
+    $failed = 0;
+    
+    foreach ($attachment_ids as $attachment_id) {
+        // Skip watermark image itself
+        if ($attachment_id === $watermark_id) {
+            $results[] = ['id' => $attachment_id, 'success' => false, 'message' => 'Cannot watermark the watermark image'];
+            $failed++;
+            continue;
+        }
+        
+        $original_file = get_attached_file($attachment_id);
+        if (!$original_file || !file_exists($original_file)) {
+            $results[] = ['id' => $attachment_id, 'success' => false, 'message' => 'Image file not found'];
+            $failed++;
+            continue;
+        }
+        
+        // Check if this is an image
+        $image_type = wp_check_filetype($original_file);
+        if (strpos($image_type['type'], 'image/') !== 0) {
+            $results[] = ['id' => $attachment_id, 'success' => false, 'message' => 'File is not an image'];
+            $failed++;
+            continue;
+        }
+        
+        // Apply watermark
+        $result = watersnap_process_image($original_file, $watermark_id);
+        
+        if ($result) {
+            // Also apply watermark to all generated sizes
+            $metadata = wp_get_attachment_metadata($attachment_id);
+            if (isset($metadata['sizes']) && is_array($metadata['sizes'])) {
+                $base_dir = dirname($original_file);
+                
+                foreach ($metadata['sizes'] as $size_name => $size_data) {
+                    $size_file = $base_dir . '/' . $size_data['file'];
+                    if (file_exists($size_file)) {
+                        watersnap_process_image($size_file, $watermark_id);
+                    }
+                }
+            }
+            
+            $results[] = ['id' => $attachment_id, 'success' => true, 'message' => 'Watermark applied successfully'];
+            $successful++;
+        } else {
+            $results[] = ['id' => $attachment_id, 'success' => false, 'message' => 'Failed to apply watermark'];
+            $failed++;
+        }
+    }
+    
+    wp_die(json_encode([
+        'success' => true,
+        'results' => $results,
+        'summary' => [
+            'total' => count($attachment_ids),
+            'successful' => $successful,
+            'failed' => $failed
+        ]
+    ]));
+}
+add_action('wp_ajax_watersnap_bulk_watermark', 'watersnap_ajax_bulk_watermark');
 
 /**
  * Render the settings page
