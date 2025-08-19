@@ -994,6 +994,14 @@ function watersnap_apply_watermark($metadata, $attachment_id) {
     // Get watermark settings
     $watermark_id = wf_settings_val('watermark');
     if (!$watermark_id) {
+        error_log('WaterSnap: No watermark image configured');
+        return $metadata;
+    }
+    
+    // Validate watermark file exists
+    $watermark_file = get_attached_file($watermark_id);
+    if (!$watermark_file || !file_exists($watermark_file)) {
+        error_log('WaterSnap: Watermark file not found (ID: ' . $watermark_id . ')');
         return $metadata;
     }
     
@@ -1009,18 +1017,34 @@ function watersnap_apply_watermark($metadata, $attachment_id) {
         return $metadata;
     }
     
+    // Avoid watermarking the watermark itself
+    if ($attachment_id === $watermark_id) {
+        return $metadata;
+    }
+    
+    // Check if GD library is available
+    if (!extension_loaded('gd')) {
+        error_log('WaterSnap: GD library not available');
+        return $metadata;
+    }
+    
     // Apply watermark to the original image
     $watermarked = watersnap_process_image($original_file, $watermark_id);
+    if (!$watermarked) {
+        error_log('WaterSnap: Failed to apply watermark to original image: ' . $original_file);
+    }
     
     // Apply watermark to all generated sizes
     if (isset($metadata['sizes']) && is_array($metadata['sizes'])) {
-        $upload_dir = wp_upload_dir();
         $base_dir = dirname($original_file);
         
         foreach ($metadata['sizes'] as $size_name => $size_data) {
             $size_file = $base_dir . '/' . $size_data['file'];
             if (file_exists($size_file)) {
-                watersnap_process_image($size_file, $watermark_id);
+                $size_watermarked = watersnap_process_image($size_file, $watermark_id);
+                if (!$size_watermarked) {
+                    error_log('WaterSnap: Failed to apply watermark to size "' . $size_name . '": ' . $size_file);
+                }
             }
         }
     }
@@ -1043,11 +1067,6 @@ function watersnap_process_image($image_path, $watermark_id) {
         return false;
     }
     
-    // Check if GD library is available
-    if (!extension_loaded('gd')) {
-        return false;
-    }
-    
     // Get image info
     $image_info = getimagesize($image_path);
     $watermark_info = getimagesize($watermark_path);
@@ -1056,19 +1075,26 @@ function watersnap_process_image($image_path, $watermark_id) {
         return false;
     }
     
+    // Skip very small images that would make watermarks illegible
+    if ($image_info[0] < 100 || $image_info[1] < 100) {
+        return true; // Consider it "successful" but skip processing
+    }
+    
     // Create image resources
     $image = watersnap_create_image_resource($image_path, $image_info[2]);
     $watermark = watersnap_create_image_resource($watermark_path, $watermark_info[2]);
     
     if (!$image || !$watermark) {
+        if ($image) imagedestroy($image);
+        if ($watermark) imagedestroy($watermark);
         return false;
     }
     
-    // Get settings
+    // Get settings with defaults
     $position = wf_settings_val('position') ?: 'bottom-right';
-    $size = wf_settings_val('size') ?: 20;
-    $opacity = wf_settings_val('opacity') ?: 80;
-    $offset = wf_settings_val('offset') ?: 10;
+    $size = max(1, min(100, wf_settings_val('size') ?: 20)); // Clamp between 1-100%
+    $opacity = max(1, min(100, wf_settings_val('opacity') ?: 80)); // Clamp between 1-100%
+    $offset = max(0, wf_settings_val('offset') ?: 10); // Minimum 0px offset
     
     // Calculate watermark dimensions
     $image_width = imagesx($image);
@@ -1079,6 +1105,23 @@ function watersnap_process_image($image_path, $watermark_id) {
     // Calculate new watermark size based on percentage
     $new_watermark_width = (int)($image_width * ($size / 100));
     $new_watermark_height = (int)($watermark_height * ($new_watermark_width / $watermark_width));
+    
+    // Ensure watermark isn't bigger than the image
+    if ($new_watermark_width > $image_width - 20 || $new_watermark_height > $image_height - 20) {
+        $scale_factor = min(
+            ($image_width - 20) / $new_watermark_width,
+            ($image_height - 20) / $new_watermark_height
+        );
+        $new_watermark_width = (int)($new_watermark_width * $scale_factor);
+        $new_watermark_height = (int)($new_watermark_height * $scale_factor);
+    }
+    
+    // Ensure minimum watermark size
+    if ($new_watermark_width < 10 || $new_watermark_height < 10) {
+        imagedestroy($image);
+        imagedestroy($watermark);
+        return true; // Skip very small watermarks
+    }
     
     // Create resized watermark
     $resized_watermark = imagecreatetruecolor($new_watermark_width, $new_watermark_height);
