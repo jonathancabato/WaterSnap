@@ -70,14 +70,25 @@ return [
         "description" => "Set the opacity of the watermark."
     ],
     [
-        "id" => "offset",
-        "label" => "Offset(px)",
+        "id" => "offset-x",
+        "label" => "X-Offset(px)",
         "type" => "slider",
         "value" => 10,
-        "min" => 0,
+        "min" => -1000,
         "max" => 1000,
         "step" => 1,
         "required" => false,
-        "description" => "Set the offset of the watermark in pixels."
+        "description" => "Set the horizontal offset of the watermark in pixels."
+    ],
+    [
+        "id" => "offset-y",
+        "label" => "Y-Offset(px)",
+        "type" => "slider",
+        "value" => 10,
+        "min" => -1000,
+        "max" => 1000,
+        "step" => 1,
+        "required" => false,
+        "description" => "Set the vertical offset of the watermark in pixels."
     ]
 ];

@@ -127,7 +127,8 @@ function watersnap_process_image($image_path, $watermark_id) {
     $position = wf_settings_val('position') ?: 'bottom-right';
     $size = max(1, min(100, wf_settings_val('size') ?: 20)); // Clamp between 1-100%
     $opacity = max(1, min(100, wf_settings_val('opacity') ?: 80)); // Clamp between 1-100%
-    $offset = max(0, wf_settings_val('offset') ?: 10); // Minimum 0px offset
+    $offset_x = max(0, wf_settings_val('offset-x') ?: 10); // Minimum 0px X offset
+    $offset_y = max(0, wf_settings_val('offset-y') ?: 10); // Minimum 0px Y offset
     
     // Calculate watermark dimensions
     $image_width = imagesx($image);
@@ -184,7 +185,7 @@ function watersnap_process_image($image_path, $watermark_id) {
     $position_coords = watersnap_calculate_position(
         $image_width, $image_height,
         $new_watermark_width, $new_watermark_height,
-        $position, $offset
+        $position, $offset_x, $offset_y
     );
     
     // Enhanced transparency handling for final image
@@ -426,29 +427,30 @@ function watersnap_save_image($image, $path, $type) {
  * @param int $watermark_width Watermark width
  * @param int $watermark_height Watermark height
  * @param string $position Position setting
- * @param int $offset Offset in pixels
+ * @param int $offset_x X offset in pixels
+ * @param int $offset_y Y offset in pixels
  * @return array Coordinates array with x and y
  */
-function watersnap_calculate_position($image_width, $image_height, $watermark_width, $watermark_height, $position, $offset) {
+function watersnap_calculate_position($image_width, $image_height, $watermark_width, $watermark_height, $position, $offset_x, $offset_y) {
     $x = 0;
     $y = 0;
     
     switch ($position) {
         case 'top-left':
-            $x = $offset;
-            $y = $offset;
+            $x = $offset_x;
+            $y = $offset_y;
             break;
         case 'top-right':
-            $x = $image_width - $watermark_width - $offset;
-            $y = $offset;
+            $x = $image_width - $watermark_width - $offset_x;
+            $y = $offset_y;
             break;
         case 'bottom-left':
-            $x = $offset;
-            $y = $image_height - $watermark_height - $offset;
+            $x = $offset_x;
+            $y = $image_height - $watermark_height - $offset_y;
             break;
         case 'bottom-right':
-            $x = $image_width - $watermark_width - $offset;
-            $y = $image_height - $watermark_height - $offset;
+            $x = $image_width - $watermark_width - $offset_x;
+            $y = $image_height - $watermark_height - $offset_y;
             break;
         case 'center':
             $x = ($image_width - $watermark_width) / 2;
@@ -456,11 +458,11 @@ function watersnap_calculate_position($image_width, $image_height, $watermark_wi
             break;
         case 'center-top':
             $x = ($image_width - $watermark_width) / 2;
-            $y = $offset;
+            $y = $offset_y;
             break;
         case 'center-bottom':
             $x = ($image_width - $watermark_width) / 2;
-            $y = $image_height - $watermark_height - $offset;
+            $y = $image_height - $watermark_height - $offset_y;
             break;
     }
     
