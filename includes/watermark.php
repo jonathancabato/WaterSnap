@@ -127,8 +127,8 @@ function watersnap_process_image($image_path, $watermark_id) {
     $position = wf_settings_val('position') ?: 'bottom-right';
     $size = max(1, min(100, wf_settings_val('size') ?: 20)); // Clamp between 1-100%
     $opacity = max(1, min(100, wf_settings_val('opacity') ?: 80)); // Clamp between 1-100%
-    $offset_x = max(0, wf_settings_val('offset-x') ?: 10); // Minimum 0px X offset
-    $offset_y = max(0, wf_settings_val('offset-y') ?: 10); // Minimum 0px Y offset
+    $offset_x = wf_settings_val('offset-x') ?: 10; // Allow negative X offset
+    $offset_y = wf_settings_val('offset-y') ?: 10; // Allow negative Y offset
     
     // Calculate watermark dimensions
     $image_width = imagesx($image);
@@ -466,9 +466,11 @@ function watersnap_calculate_position($image_width, $image_height, $watermark_wi
             break;
     }
     
-    // Ensure coordinates are within image bounds
-    $x = max(0, min($x, $image_width - $watermark_width));
-    $y = max(0, min($y, $image_height - $watermark_height));
+    // Allow negative coordinates but prevent watermark from being completely outside image
+    // Allow watermark to be partially outside, but at least 10px should remain visible
+    $min_visible = 10;
+    $x = max(-($watermark_width - $min_visible), min($x, $image_width - $min_visible));
+    $y = max(-($watermark_height - $min_visible), min($y, $image_height - $min_visible));
     
     return ['x' => (int)$x, 'y' => (int)$y];
 }
