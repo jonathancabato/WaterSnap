@@ -97,7 +97,7 @@ function wf_settings_enqueue_admin_scripts($hook) {
             'ajax_url' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('watersnap_media_nonce'),
             'debug' => defined('WP_DEBUG') && WP_DEBUG,
-            'enabled' => $watermark_enabled && $watermark_id,
+            'enabled' => (bool)$watermark_id, // Only check if watermark is configured, not enable setting
             'settings_url' => admin_url('options-general.php?page=wf-settings'),
             'strings' => [
                 'watermark_success' => __('Watermark applied successfully', 'watersnap'),
@@ -106,7 +106,7 @@ function wf_settings_enqueue_admin_scripts($hook) {
                 'select_images' => __('Please select at least one image', 'watersnap'),
                 'watermark_not_configured' => __('Watermark not configured. Please configure it in settings.', 'watersnap'),
                 'confirm_bulk' => __('Apply watermark to %d selected images?', 'watersnap'),
-                'not_enabled' => __('Watermarking is not enabled or configured. Please check settings.', 'watersnap')
+                'not_configured' => __('Watermark is not configured. Please configure it in settings.', 'watersnap')
             ]
         ]);
     }
@@ -1034,11 +1034,7 @@ function watersnap_ajax_apply_watermark() {
         wp_die(json_encode(['success' => false, 'message' => 'Invalid attachment ID']));
     }
     
-    // Check if watermarking is enabled and configured
-    if (!wf_settings_val('enable-watermark')) {
-        wp_die(json_encode(['success' => false, 'message' => 'Watermarking is not enabled']));
-    }
-    
+    // Check if watermark is configured (allow manual watermarking even if auto-watermark is disabled)
     $watermark_id = wf_settings_val('watermark');
     if (!$watermark_id) {
         wp_die(json_encode(['success' => false, 'message' => 'No watermark image configured']));
@@ -1104,11 +1100,7 @@ function watersnap_ajax_bulk_watermark() {
         wp_die(json_encode(['success' => false, 'message' => 'No images selected']));
     }
     
-    // Check if watermarking is enabled and configured
-    if (!wf_settings_val('enable-watermark')) {
-        wp_die(json_encode(['success' => false, 'message' => 'Watermarking is not enabled']));
-    }
-    
+    // Check if watermark is configured (allow manual watermarking even if auto-watermark is disabled)
     $watermark_id = wf_settings_val('watermark');
     if (!$watermark_id) {
         wp_die(json_encode(['success' => false, 'message' => 'No watermark image configured']));

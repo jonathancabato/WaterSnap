@@ -276,9 +276,9 @@
                 return;
             }
             
-            // Check if watermarking is enabled
+            // Check if watermarking is configured
             if (typeof watersnap_ajax === 'undefined' || !watersnap_ajax.enabled) {
-                alert(watersnap_ajax ? watersnap_ajax.strings.not_enabled : 'Watermarking is not configured. Please check settings.');
+                alert(watersnap_ajax ? watersnap_ajax.strings.not_configured : 'Watermarking is not configured. Please check settings.');
                 return;
             }
             
@@ -542,9 +542,9 @@
                 return;
             }
             
-            // Check if watermarking is enabled
+            // Check if watermarking is configured
             if (typeof watersnap_ajax === 'undefined' || !watersnap_ajax.enabled) {
-                alert(watersnap_ajax ? watersnap_ajax.strings.not_enabled : 'Watermarking is not configured. Please check settings.');
+                alert(watersnap_ajax ? watersnap_ajax.strings.not_configured : 'Watermarking is not configured. Please check settings.');
                 return;
             }
             
@@ -565,9 +565,9 @@
             return;
         }
         
-        // Check if watermarking is enabled
+        // Check if watermarking is configured
         if (typeof watersnap_ajax === 'undefined' || !watersnap_ajax.enabled) {
-            alert(watersnap_ajax ? watersnap_ajax.strings.not_enabled : 'Watermarking is not configured. Please check settings.');
+            alert(watersnap_ajax ? watersnap_ajax.strings.not_configured : 'Watermarking is not configured. Please check settings.');
             return;
         }
         
