@@ -47,7 +47,7 @@ function watersnap_admin_notices() {
             echo '<div class="notice notice-info is-dismissible">';
             echo '<p><strong>WaterSnap:</strong> ';
             if (!$watermark_enabled) {
-                echo 'Watermarking is not enabled. ';
+                echo 'Auto-watermarking is disabled. ';
             } else {
                 echo 'No watermark image configured. ';
             }

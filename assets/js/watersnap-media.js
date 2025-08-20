@@ -76,10 +76,10 @@
         // Always initialize UI even if not configured, so users can see what's available
         initializeMediaLibraryWatermark();
         
-        // Show configuration message if not enabled
+        // Show configuration message if not configured
         if (!watersnap_ajax.enabled) {
-            debug('Watermarking not enabled or configured');
-            console.log('[WaterSnap] Watermarking is not enabled or configured. Buttons will be shown but will prompt for configuration. Configure at:', watersnap_ajax.settings_url);
+            debug('Watermark not configured');
+            console.log('[WaterSnap] Watermark is not configured. Buttons will be shown but will prompt for configuration. Configure at:', watersnap_ajax.settings_url);
         }
         
         // Add a manual trigger for debugging
