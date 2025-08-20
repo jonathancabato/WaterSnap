@@ -164,7 +164,13 @@ function watersnap_process_image($image_path, $watermark_id) {
     imagesavealpha($resized_watermark, true);
     $transparent = imagecolorallocatealpha($resized_watermark, 0, 0, 0, 127);
     imagefill($resized_watermark, 0, 0, $transparent);
-    imagealphablending($resized_watermark, true);
+    
+    // For PNG watermarks, keep alpha blending disabled during resize to preserve transparency
+    if ($watermark_info[2] === IMAGETYPE_PNG) {
+        imagealphablending($resized_watermark, false);
+    } else {
+        imagealphablending($resized_watermark, true);
+    }
     
     // Resize watermark while preserving transparency
     imagecopyresampled(
